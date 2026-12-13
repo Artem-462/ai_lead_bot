@@ -22,8 +22,8 @@ if MAX_HISTORY_CHARS <= 0 or MAX_OUTPUT_TOKENS <= 0:
     raise ValueError("MAX_HISTORY_CHARS and MAX_OUTPUT_TOKENS must be positive")
 
 DEFAULT_GEMINI_MODELS = (
+    "gemini-2.5-flash-lite",
     "gemini-2.5-flash",
-    "gemini-3.8-flash",
     "gemini-flash-latest",
 )
 
@@ -35,6 +35,10 @@ else:
     GEMINI_MODELS = [primary] + [m for m in DEFAULT_GEMINI_MODELS if m != primary] if primary else list(DEFAULT_GEMINI_MODELS)
 
 GEMINI_MODEL = GEMINI_MODELS[0]
+
+GEMINI_THINKING_BUDGET: int = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
+if GEMINI_THINKING_BUDGET < -1:
+    raise ValueError("GEMINI_THINKING_BUDGET must be >= -1")
 
 OUTBOX_RETRY_INTERVAL_SEC: int = int(os.getenv("OUTBOX_RETRY_INTERVAL_SEC", "300"))
 OUTBOX_MAX_ATTEMPTS: int = int(os.getenv("OUTBOX_MAX_ATTEMPTS", "5"))

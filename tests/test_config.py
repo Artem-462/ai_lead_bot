@@ -20,16 +20,17 @@ class TestConfig:
     def test_default_gemini_models_order(self):
         cfg = reload_config({})
         assert cfg.DEFAULT_GEMINI_MODELS == (
+            "gemini-2.5-flash-lite",
             "gemini-2.5-flash",
-            "gemini-3.8-flash",
             "gemini-flash-latest",
         )
         assert cfg.GEMINI_MODELS == [
+            "gemini-2.5-flash-lite",
             "gemini-2.5-flash",
-            "gemini-3.8-flash",
             "gemini-flash-latest",
         ]
-        assert cfg.GEMINI_MODEL == "gemini-2.5-flash"
+        assert cfg.GEMINI_MODEL == "gemini-2.5-flash-lite"
+        assert cfg.GEMINI_THINKING_BUDGET == 0
 
     def test_custom_gemini_models_env(self):
         cfg = reload_config({"GEMINI_MODELS": "custom-1, custom-2"})
@@ -37,13 +38,22 @@ class TestConfig:
         assert cfg.GEMINI_MODEL == "custom-1"
 
     def test_single_gemini_model_env_reorders_default(self):
-        cfg = reload_config({"GEMINI_MODEL": "gemini-3.8-flash"})
+        cfg = reload_config({"GEMINI_MODEL": "gemini-2.5-flash"})
         assert cfg.GEMINI_MODELS == [
-            "gemini-3.8-flash",
             "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
             "gemini-flash-latest",
         ]
-        assert cfg.GEMINI_MODEL == "gemini-3.8-flash"
+        assert cfg.GEMINI_MODEL == "gemini-2.5-flash"
+
+    @pytest.mark.parametrize("budget", ["-1", "0", "256"])
+    def test_valid_gemini_thinking_budget(self, budget):
+        cfg = reload_config({"GEMINI_THINKING_BUDGET": budget})
+        assert cfg.GEMINI_THINKING_BUDGET == int(budget)
+
+    def test_invalid_gemini_thinking_budget_raises(self):
+        with pytest.raises(ValueError, match="GEMINI_THINKING_BUDGET"):
+            reload_config({"GEMINI_THINKING_BUDGET": "-2"})
 
     def test_defaults_for_outbox_and_quota(self):
         cfg = reload_config({})

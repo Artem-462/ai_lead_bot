@@ -282,6 +282,24 @@ def _is_unavailable_error(e: Exception) -> bool:
     return any(marker in err_str for marker in ("503", "429", "UNAVAILABLE", "HIGH DEMAND", "OVERLOADED", "RESOURCE_EXHAUSTED"))
 
 
+def _is_thinking_config_unsupported_error(e: Exception) -> bool:
+    err_str = str(e).lower()
+    thinking_markers = (
+        "thinking_config",
+        "thinkingconfig",
+        "thinking_budget",
+        "thinkingbudget",
+        "thinking mode",
+        "thinking is not supported",
+    )
+    if any(marker in err_str for marker in thinking_markers):
+        return True
+    return "thinking" in err_str and any(
+        hint in err_str
+        for hint in ("not support", "unsupported", "invalid", "unknown", "disable", "budget")
+    )
+
+
 async def _call_model(
     model_name: str,
     contents: list[genai_types.Content],
@@ -289,19 +307,46 @@ async def _call_model(
     timeout: float = 20.0,
 ) -> str | None:
     max_output_tokens = getattr(config, "MAX_OUTPUT_TOKENS", 1024)
-    response = await asyncio.wait_for(
-        client.aio.models.generate_content(
-            model=model_name,
-            contents=contents,
-            config=genai_types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                max_output_tokens=max_output_tokens,
-                automatic_function_calling=genai_types.AutomaticFunctionCallingConfig(disable=True),
-            ),
-        ),
-        timeout=timeout,
+    thinking_budget = getattr(config, "GEMINI_THINKING_BUDGET", 0)
+    thinking_config_cls = getattr(genai_types, "ThinkingConfig", None)
+
+    config_kwargs: dict[str, Any] = {
+        "system_instruction": system_instruction,
+        "max_output_tokens": max_output_tokens,
+        "automatic_function_calling": genai_types.AutomaticFunctionCallingConfig(disable=True),
+    }
+    use_thinking_config = (
+        isinstance(thinking_budget, int)
+        and not isinstance(thinking_budget, bool)
+        and thinking_budget >= 0
+        and thinking_config_cls is not None
     )
-    return response.text if response and response.text else None
+    if use_thinking_config:
+        config_kwargs["thinking_config"] = thinking_config_cls(thinking_budget=thinking_budget)
+
+    async def _generate(kwargs: dict[str, Any]) -> str | None:
+        response = await asyncio.wait_for(
+            client.aio.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=genai_types.GenerateContentConfig(**kwargs),
+            ),
+            timeout=timeout,
+        )
+        return response.text if response and response.text else None
+
+    try:
+        return await _generate(config_kwargs)
+    except (errors.APIError, errors.ClientError, ValueError, TypeError) as e:
+        if use_thinking_config and _is_thinking_config_unsupported_error(e):
+            logger.warning(
+                "Model %s does not support thinking_config (%s); retrying without thinking_config",
+                model_name,
+                e,
+            )
+            fallback_kwargs = {k: v for k, v in config_kwargs.items() if k != "thinking_config"}
+            return await _generate(fallback_kwargs)
+        raise
 
 
 def format_sources(chunks: list[dict[str, Any]], lang: str) -> str:
@@ -441,7 +486,7 @@ async def get_ai_answer(user_id: int, user_text: str, lang: str = "uk") -> str:
     models_chain = getattr(
         config,
         "GEMINI_MODELS",
-        ("gemini-2.5-flash", "gemini-3.8-flash", "gemini-flash-latest"),
+        ("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-latest"),
     )
 
     reply_text: str | None = None
