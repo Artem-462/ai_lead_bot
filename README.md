@@ -6,7 +6,7 @@
 [![aiogram](https://img.shields.io/badge/aiogram-3.31-009EFF?style=flat-square&logo=telegram&logoColor=white)](https://aiogram.dev)
 [![Gemini](https://img.shields.io/badge/Gemini%20Flash-Cascade%20Fallback-4285F4?style=flat-square&logo=google&logoColor=white)](https://ai.google.dev)
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy%202.0-Async%20%2B%20Alembic-D71F00?style=flat-square&logo=sqlalchemy&logoColor=white)](https://www.sqlalchemy.org)
-[![Tests](https://img.shields.io/badge/Tests-460%20passed-success?style=flat-square&logo=pytest&logoColor=white)](https://pytest.org)
+[![Tests](https://img.shields.io/badge/Tests-468%20passed-success?style=flat-square&logo=pytest&logoColor=white)](https://pytest.org)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docker.com)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
@@ -288,14 +288,14 @@ python -m ruff check .
 | `tests/test_rag.py` | 112 | Parsers, tables, chunk bounds, embedding validation/retries, compatibility, vector search and caches |
 | `tests/test_handlers.py` | 105 | Form validation, admin authorization, HTML escaping, outbox export/retries, document actions and upload errors |
 | `tests/test_db.py` | 84 | ORM schema, Alembic migrations, history cleanup, document transactions, chunk cache, outbox queries, daily message counting |
-| `tests/test_llm.py` | 64 | Context, history/token budgets, source markers, citations, refusals, generation retries and fallback |
+| `tests/test_llm.py` | 68 | Context, history/token budgets, source markers, citations, refusals, generation retries and fallback |
 | `tests/test_main.py` | 38 | Commands, private filters, event isolation, FSM reset, callbacks, quota and error handling |
 | `tests/test_i18n.py` | 29 | Ukrainian/English keys, placeholders, templates and notifications |
+| `tests/test_config.py` | 13 | Environment parsing, model order, outbox and quota validation |
 | `tests/test_fsm_storage.py` | 10 | Storage keys, state/data CRUD, JSON serialization and empty-row cleanup |
-| `tests/test_config.py` | 9 | Environment parsing, model order, outbox and quota validation |
 | `tests/test_outbox.py` | 5 | Attempt filtering, retry locking, worker lifecycle and error recovery |
 | `tests_integration/test_real_pipeline.py` | 4 | FSM restart, failed export recovery, quota/admin bypass and vector DB/search/delete roundtrip |
-| **Total** | **460** | **456 unit + 4 integration tests** |
+| **Total** | **468** | **464 unit + 4 integration tests** |
 
 ---
 
@@ -370,7 +370,7 @@ ai_lead_bot/
 │   └── vector_store.py         # VectorStore protocol and normalized matrix cache
 ├── middlewares/antispam.py      # Message throttling
 ├── data/                       # Runtime SQLite files (not tracked)
-├── tests/                      # 456 unit tests
+├── tests/                      # 464 unit tests
 └── tests_integration/          # 4 aiogram/SQLite integration tests
 ```
 
