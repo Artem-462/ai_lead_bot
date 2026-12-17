@@ -173,10 +173,10 @@ DOCX page references are inferred, not Word-rendered page numbers. Page-break ma
 
 ## Features
 
-- **Model fallback:** Default order is `gemini-2.5-flash` → `gemini-3.8-flash` → `gemini-flash-latest`. HTTP 429/503 or timeouts trigger one retry after 1.5s; HTTP 404 skips to the next model. Each generation attempt has a 20-second timeout. Configure model names for those available to your API key.
+- **Model fallback:** Default order is `gemini-2.5-flash-lite` -> `gemini-2.5-flash` -> `gemini-flash-latest`. HTTP 429/503 or timeouts trigger one retry after 1.5s; HTTP 404 skips to the next model. Each generation attempt has a 20-second timeout. Configure model names for those available to your API key.
 - **Conversation context:** Up to eight exchanges per user are kept in memory, with at most 500 sessions. `MAX_HISTORY_CHARS` trims the history sent to Gemini, not SQLite logs or the current question. Context is not restored from SQLite after a restart. `/clear` removes both the session and the user's database history.
 - **Daily quota:** Counts logged consultation requests since midnight UTC (default: 30). Admins are exempt; `0` disables it. Blocked users can still submit a lead. Because `/clear` deletes these rows, it also resets the quota count; this is not a hard billing limit.
-- **Lead validation:** Names must be 2–50 characters and not entirely numeric. Phones allow an optional `+`, spaces, hyphens, and parentheses, with 7–15 digits and a total input length of 7–20 characters. Requests need at least three characters. `/start`, `/clear`, `/cancel`, `/help`, and `/language` exit an active form.
+- **Lead validation:** Names must be 2-50 characters and not entirely numeric. Phones allow an optional `+`, spaces, hyphens, and parentheses, with 7-15 digits and a total input length of 7-20 characters. Requests need at least three characters. `/start`, `/clear`, `/cancel`, `/help`, and `/language` exit an active form.
 - **Languages:** Ukrainian (`uk`) and English (`en`), with preferences stored in SQLite.
 - **Message throttling:** A two-second minimum interval between accepted messages, with limited repeated warnings and periodic in-memory cleanup. Admins bypass it; callbacks are not throttled.
 - **Admin tools:** Dialogue statistics, document listing/upload/deletion, failed-lead retries, and two-step confirmation before deleting all indexed documents. The purge does not delete users, leads, or dialogue history.
@@ -328,6 +328,7 @@ SQLite files and indexed embeddings are preserved in the persistent volume mappe
 | `GOOGLE_SHEET_NAME` | string | No | Spreadsheet title; writes to its first worksheet (default: `Leads`) |
 | `GEMINI_MODELS` | string | No | Comma-separated list of Gemini model names in order of priority |
 | `GEMINI_MODEL` | string | No | Legacy primary-model setting, used only when `GEMINI_MODELS` is unset; other default models follow |
+| `GEMINI_THINKING_BUDGET` | integer | No | Gemini thinking token budget (`0` disables thinking, `-1` enables dynamic thinking; default: `0`) |
 | `EMBEDDING_MODEL` | string | No | Single model for the vector index (default: `gemini-embedding-001`); changes require reindexing |
 | `EMBEDDING_DIM` | integer | No | Requested and validated vector dimension (default: `3072`); changes require reindexing |
 | `MAX_HISTORY_CHARS` | integer | No | Maximum total characters retained in per-user conversation history sent to Gemini (default: `6000`) |
@@ -377,7 +378,7 @@ ai_lead_bot/
 
 ## Security
 
-- `.gitignore` excludes `.env`, `.env.*` (except `.env.example`), `credentials.json`, private-key files, databases, caches, and local agent instruction files. `.dockerignore` also excludes nested secrets and non-runtime files. Ignore rules do not remove files already tracked or erase Git history.
+- `.gitignore` excludes `.env`, `.env.*` (except `.env.example`), `credentials.json`, private-key files, databases, and caches. `.dockerignore` also excludes nested secrets and non-runtime files. Ignore rules do not remove files already tracked or erase Git history.
 - The container image executes as an unprivileged user (`botuser`).
 - Admin endpoints (`/admin`, `/stats`, `/docs`, `/del_doc`, admin callbacks) verify incoming user IDs against `ADMIN_ID`, and clearing the entire RAG database requires explicit two-step confirmation.
 - User names (`first_name`), lead form inputs, and document filenames are escaped via `html.escape()` before rendering in Telegram HTML messages.

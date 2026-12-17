@@ -15,7 +15,7 @@ credentials.json.example
 *.pfx
 **/*.pfx
 
-# Runtime data — managed by Docker volume
+# Runtime data - managed by Docker volume
 data/
 *.db
 **/*.db
@@ -82,22 +82,6 @@ htmlcov/
 build/
 dist/
 *.egg-info/
-
-# Local agent instructions
-AGENTS.md
-**/AGENTS.md
-CLAUDE.md
-**/CLAUDE.md
-PROJECT_CONTEXT.md
-**/PROJECT_CONTEXT.md
-.opencode/
-**/.opencode/
-.claude/
-**/.claude/
-.agents/
-**/.agents/
-.codex/
-**/.codex/
 
 # Docs (not needed at runtime)
 README.md

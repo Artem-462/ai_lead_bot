@@ -157,12 +157,17 @@ async def process_request(message: types.Message, state: FSMContext):
             try:
                 admin_lang = await get_user_language(config.ADMIN_ID) or "uk"
                 username = f"@{lead.username}" if lead.username else "—"
+                request_preview = (
+                    f"{lead.request_text[:2000]}..."
+                    if len(lead.request_text) > 2000
+                    else lead.request_text
+                )
                 admin_text = t(
                     "admin_notify_lead",
                     admin_lang,
                     name=html.escape(lead.name),
                     phone=html.escape(lead.phone),
-                    request=html.escape(lead.request_text),
+                    request=html.escape(request_preview),
                     username=html.escape(username),
                     user_id=lead.user_id,
                     lead_uuid=html.escape(lead.lead_uuid),

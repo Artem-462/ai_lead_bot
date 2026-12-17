@@ -25,7 +25,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-    # Resource limits — tune for your VPS
+    # Resource limits - tune for your VPS
     deploy:
       resources:
         limits:

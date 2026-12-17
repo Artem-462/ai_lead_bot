@@ -36,6 +36,9 @@ class AntiSpamMiddleware(BaseMiddleware):
         data: dict[str, Any],
     ) -> Any:
         self._cleanup()
+        if event.from_user is None:
+            return await handler(event, data)
+
         user_id = event.from_user.id
         if config.ADMIN_ID and user_id == config.ADMIN_ID:
             return await handler(event, data)

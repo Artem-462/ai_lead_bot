@@ -37,6 +37,20 @@ router.callback_query.filter(F.message.chat.type == ChatType.PRIVATE)
 _index_lock = asyncio.Lock()
 
 
+def _join_doc_lines(doc_lines: list[str], limit: int = 3800) -> str:
+    kept: list[str] = []
+    total = 0
+    for idx, line in enumerate(doc_lines):
+        added = len(line) + (1 if kept else 0)
+        if kept and total + added > limit:
+            remaining = len(doc_lines) - idx
+            kept.append(f"... (+{remaining})")
+            break
+        kept.append(line)
+        total += added
+    return "\n".join(kept)
+
+
 @router.message(Command("stats"))
 async def cmd_stats(message: types.Message) -> None:
     user_id = message.from_user.id
@@ -77,7 +91,7 @@ async def cmd_docs(message: types.Message) -> None:
                 date=d["uploaded_at"][:10],
             )
         )
-    await message.answer(t("doc_list_header", lang, docs="\n".join(doc_lines)))
+    await message.answer(t("doc_list_header", lang, docs=_join_doc_lines(doc_lines)))
 
 
 @router.message(Command("del_doc"))
@@ -177,7 +191,7 @@ async def cb_admin_docs(callback: types.CallbackQuery) -> None:
     ]
     if callback.message:
         await callback.message.edit_text(
-            t("doc_list_header", lang, docs="\n".join(doc_lines)),
+            t("doc_list_header", lang, docs=_join_doc_lines(doc_lines)),
             reply_markup=get_admin_docs_keyboard(docs, lang),
         )
 
@@ -241,7 +255,7 @@ async def cb_admin_delete_doc(callback: types.CallbackQuery) -> None:
             )
             for d in updated_docs
         ]
-        text = t("doc_list_header", lang, docs="\n".join(doc_lines))
+        text = t("doc_list_header", lang, docs=_join_doc_lines(doc_lines))
         markup = get_admin_docs_keyboard(updated_docs, lang)
 
     if callback.message:
@@ -316,7 +330,7 @@ async def cb_admin_cancel_clear_all(callback: types.CallbackQuery) -> None:
             for d in docs
         ]
         await callback.message.edit_text(
-            t("doc_list_header", lang, docs="\n".join(doc_lines)),
+            t("doc_list_header", lang, docs=_join_doc_lines(doc_lines)),
             reply_markup=get_admin_docs_keyboard(docs, lang),
         )
 

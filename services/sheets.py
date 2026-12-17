@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import threading
 
 import gspread
 
@@ -12,13 +13,17 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CREDS_PATH = os.path.join(BASE_DIR, "credentials.json")
 
 _gc: gspread.Client | None = None
+_gc_lock = threading.Lock()
 
 
 def get_gc() -> gspread.Client:
     global _gc
     if _gc is None:
-        _gc = gspread.service_account(filename=CREDS_PATH)
-        _gc.set_timeout(10.0)
+        with _gc_lock:
+            if _gc is None:
+                client = gspread.service_account(filename=CREDS_PATH)
+                client.set_timeout(10.0)
+                _gc = client
     return _gc
 
 
