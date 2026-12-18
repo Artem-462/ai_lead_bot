@@ -20,16 +20,16 @@ class TestConfig:
     def test_default_gemini_models_order(self):
         cfg = reload_config({})
         assert cfg.DEFAULT_GEMINI_MODELS == (
-            "gemini-2.5-flash-lite",
             "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
             "gemini-flash-latest",
         )
         assert cfg.GEMINI_MODELS == [
-            "gemini-2.5-flash-lite",
             "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
             "gemini-flash-latest",
         ]
-        assert cfg.GEMINI_MODEL == "gemini-2.5-flash-lite"
+        assert cfg.GEMINI_MODEL == "gemini-2.5-flash"
         assert cfg.GEMINI_THINKING_BUDGET == 0
 
     def test_custom_gemini_models_env(self):
@@ -38,13 +38,13 @@ class TestConfig:
         assert cfg.GEMINI_MODEL == "custom-1"
 
     def test_single_gemini_model_env_reorders_default(self):
-        cfg = reload_config({"GEMINI_MODEL": "gemini-2.5-flash"})
+        cfg = reload_config({"GEMINI_MODEL": "gemini-2.5-flash-lite"})
         assert cfg.GEMINI_MODELS == [
-            "gemini-2.5-flash",
             "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
             "gemini-flash-latest",
         ]
-        assert cfg.GEMINI_MODEL == "gemini-2.5-flash"
+        assert cfg.GEMINI_MODEL == "gemini-2.5-flash-lite"
 
     @pytest.mark.parametrize("budget", ["-1", "0", "256"])
     def test_valid_gemini_thinking_budget(self, budget):
@@ -86,3 +86,19 @@ class TestConfig:
     def test_daily_limit_zero_is_valid(self):
         cfg = reload_config({"DAILY_USER_MESSAGE_LIMIT": "0"})
         assert cfg.DAILY_USER_MESSAGE_LIMIT == 0
+
+    def test_admin_id_strips_whitespace(self):
+        cfg = reload_config({"ADMIN_ID": " 123456 "})
+        assert cfg.ADMIN_ID == 123456
+
+    def test_empty_numeric_env_falls_back_to_default(self):
+        cfg = reload_config({"DAILY_USER_MESSAGE_LIMIT": "   "})
+        assert cfg.DAILY_USER_MESSAGE_LIMIT == 30
+
+    def test_non_integer_numeric_env_raises_descriptive_error(self):
+        with pytest.raises(ValueError, match="DAILY_USER_MESSAGE_LIMIT must be an integer"):
+            reload_config({"DAILY_USER_MESSAGE_LIMIT": "abc"})
+
+    def test_empty_gemini_models_list_raises(self):
+        with pytest.raises(ValueError, match="GEMINI_MODELS"):
+            reload_config({"GEMINI_MODELS": " , , "})

@@ -17,8 +17,8 @@ _fake_config.BOT_TOKEN = "test-token"
 _fake_config.GEMINI_API_KEY = "test-gemini-key"
 _fake_config.ADMIN_ID = 999
 _fake_config.GOOGLE_SHEET_NAME = "Leads"
-_fake_config.GEMINI_MODEL = "gemini-2.5-flash-lite"
-_fake_config.GEMINI_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-latest"]
+_fake_config.GEMINI_MODEL = "gemini-2.5-flash"
+_fake_config.GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"]
 _fake_config.GEMINI_THINKING_BUDGET = 0
 _fake_config.EMBEDDING_MODEL = "gemini-embedding-001"
 _fake_config.EMBEDDING_DIM = 3072
@@ -194,6 +194,7 @@ _aiogram_types_mod.ReplyKeyboardRemove = _mock.MagicMock  # type: ignore
 _aiogram_types_mod.KeyboardButton = _mock.MagicMock  # type: ignore
 _aiogram_types_mod.InlineKeyboardMarkup = _mock.MagicMock  # type: ignore
 _aiogram_types_mod.InlineKeyboardButton = _mock.MagicMock  # type: ignore
+_aiogram_types_mod.BotCommand = _mock.MagicMock  # type: ignore
 sys.modules["aiogram.types"] = _aiogram_types_mod
 _aiogram.types = _aiogram_types_mod  # type: ignore
 
@@ -350,6 +351,7 @@ _db_mod_stub.get_pending_leads = _mock.AsyncMock(return_value=[])  # type: ignor
 _db_mod_stub.get_failed_leads = _mock.AsyncMock(return_value=[])  # type: ignore
 _db_mod_stub.count_failed_leads = _mock.AsyncMock(return_value=0)  # type: ignore
 _db_mod_stub.count_user_messages_today = _mock.AsyncMock(return_value=0)  # type: ignore
+_db_mod_stub.engine = _mock.MagicMock(dispose=_mock.AsyncMock())  # type: ignore
 sys.modules["services.db"] = _db_mod_stub
 _services_pkg.db = _db_mod_stub  # type: ignore
 

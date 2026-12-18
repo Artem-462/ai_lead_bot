@@ -89,9 +89,31 @@ class TestMarkdownCleanup:
         assert "виділення жирним через подвійні зірочки ('**')" in prompt
 
     def test_system_prompt_contains_conciseness_and_a2_b1_rules(self):
-        prompt = llm._build_system_instruction("база")
-        assert "лаконічн" in prompt
-        assert "A2-B1" in prompt
+        uk_prompt = llm._build_system_instruction("база", "uk")
+        en_prompt = llm._build_system_instruction("база", "en")
+        assert "лаконічн" in uk_prompt
+        assert "A2-B1" in en_prompt
+
+    def test_system_prompt_conversational_and_language_purity_rules(self):
+        uk_prompt = llm._build_system_instruction("база", "uk")
+        assert "наприкінці КОЖНОГО повідомлення" in uk_prompt
+        assert "не переказуй увесь прайс-лист" in uk_prompt
+        assert "уточнювальне питання" in uk_prompt
+        assert "суржику" in uk_prompt
+        assert "сленг" in uk_prompt
+        assert "провокації" in uk_prompt
+
+        en_prompt = llm._build_system_instruction("база", "en")
+        assert "at the end of EVERY message" in en_prompt
+        assert "EXCLUSIVELY in English" in en_prompt
+        assert "no Ukrainian or Russian words mixed in" in en_prompt
+
+    def test_knowledge_base_has_no_russian_umny_and_is_ukrainian(self):
+        with open(llm.KB_PATH, "r", encoding="utf-8") as f:
+            kb_text = f.read()
+        assert "Умный" not in kb_text
+        assert "Розумний бот зі штучним інтелектом" in kb_text
+        assert "Термін:" in kb_text
 
 
 class TestGetAiAnswer:
@@ -114,7 +136,7 @@ class TestGetAiAnswer:
             ans = await llm.get_ai_answer(123, "Tell me about bots", "en")
             assert ans == "Hello, I can help you build a bot."
             mock_call.assert_awaited_once()
-            assert mock_call.call_args[0][0] == "gemini-2.5-flash-lite"
+            assert mock_call.call_args[0][0] == "gemini-2.5-flash"
 
     @pytest.mark.asyncio
     async def test_retry_success_on_second_attempt(self):
@@ -126,8 +148,8 @@ class TestGetAiAnswer:
             assert ans == "Response after retry"
             assert mock_call.await_count == 2
             mock_sleep.assert_awaited_once_with(1.5)
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash-lite"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash-lite"
+            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash"
 
     @pytest.mark.asyncio
     async def test_fallback_to_second_model(self):
@@ -139,9 +161,9 @@ class TestGetAiAnswer:
             assert ans == "Success from 2nd model"
             assert mock_call.await_count == 3
             mock_sleep.assert_awaited_once_with(1.5)
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash-lite"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash-lite"
-            assert mock_call.call_args_list[2][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[2][0][0] == "gemini-2.5-flash-lite"
 
     @pytest.mark.asyncio
     async def test_fallback_to_third_model(self):
@@ -202,21 +224,21 @@ class TestGetAiAnswer:
             assert ans == "Success from 2nd model"
             assert mock_call.await_count == 2
             mock_sleep.assert_not_awaited()
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash-lite"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash-lite"
 
     @pytest.mark.asyncio
     async def test_model_not_found_404_fast_fallback(self):
-        err_404 = APIError(message="404 NOT_FOUND: models/gemini-2.5-flash-lite", code=404)
+        err_404 = APIError(message="404 NOT_FOUND: models/gemini-2.5-flash", code=404)
         with patch.object(llm, "_call_model", new_callable=AsyncMock) as mock_call, \
              patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-            mock_call.side_effect = [err_404, "Success from 2.5-flash"]
+            mock_call.side_effect = [err_404, "Success from 2.5-flash-lite"]
             ans = await llm.get_ai_answer(123, "Need bot", "uk")
-            assert ans == "Success from 2.5-flash"
+            assert ans == "Success from 2.5-flash-lite"
             assert mock_call.await_count == 2
             mock_sleep.assert_not_awaited()
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash-lite"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash-lite"
 
     @pytest.mark.asyncio
     async def test_session_capacity_capped_at_500(self):
@@ -294,7 +316,7 @@ class TestHybridKnowledgeBase:
         assert "Бот збирає заявки цілодобово" in model.call_args.args[2]
 
     @pytest.mark.parametrize("lang,question,answer,footer", [
-        ("uk", "Яка ціна бота?", "Ціна бота — $300.", "📄 Джерело: price.pdf (стор. 2)"),
+        ("uk", "Яка ціна бота?", "Ціна бота - $300.", "📄 Джерело: price.pdf (стор. 2)"),
         ("en", "What is the bot price?", "The bot price is $300.", "📄 Source: price.pdf (p. 2)"),
     ])
     @pytest.mark.asyncio
@@ -321,10 +343,10 @@ class TestHybridKnowledgeBase:
         ]
         with (
             patch("services.rag.search_knowledge_base", new_callable=AsyncMock, return_value=chunks),
-            patch.object(llm, "_call_model", new_callable=AsyncMock, return_value="DOCUMENT_ANSWER: 2\nЦіна — $300."),
+            patch.object(llm, "_call_model", new_callable=AsyncMock, return_value="DOCUMENT_ANSWER: 2\nЦіна - $300."),
         ):
             result = await llm.get_ai_answer(123, "Яка ціна?", "uk")
-        assert result == "Ціна — $300.\n\n📄 Джерело: price.pdf (стор. 4)"
+        assert result == "Ціна - $300.\n\n📄 Джерело: price.pdf (стор. 4)"
         assert "schedule.pdf" not in result
 
     @pytest.mark.asyncio
@@ -336,7 +358,7 @@ class TestHybridKnowledgeBase:
         with (
             patch("services.rag.search_knowledge_base", new_callable=AsyncMock, return_value=chunks),
             patch.object(llm, "_call_model", new_callable=AsyncMock,
-                         return_value="DOCUMENT_ANSWER: 1, 2\nБот — $300, підтримка — $50/міс."),
+                         return_value="DOCUMENT_ANSWER: 1, 2\nБот - $300, підтримка - $50/міс."),
         ):
             result = await llm.get_ai_answer(123, "Яка вартість бота та підтримки?", "uk")
         assert "📄 Джерело: price.pdf (стор. 2), support.docx (стор. 3)" in result
@@ -345,10 +367,10 @@ class TestHybridKnowledgeBase:
     async def test_price_from_company_context_is_available_without_document_match(self):
         with (
             patch("services.rag.search_knowledge_base", new_callable=AsyncMock, return_value=[]),
-            patch.object(llm, "_call_model", new_callable=AsyncMock, return_value="Базовий тариф — $100.") as model,
+            patch.object(llm, "_call_model", new_callable=AsyncMock, return_value="Базовий тариф - $100.") as model,
         ):
             result = await llm.get_ai_answer(123, "Який базовий тариф?", "uk")
-        assert result == "Базовий тариф — $100."
+        assert result == "Базовий тариф - $100."
         assert "Базовий тариф: $100." in model.call_args.args[2]
         assert "📄" not in result
 
@@ -413,11 +435,11 @@ class TestHybridKnowledgeBase:
                 llm,
                 "_call_model",
                 new_callable=AsyncMock,
-                return_value=f"DOCUMENT_ANSWER: {identifiers}\nЦіна — $300.",
+                return_value=f"DOCUMENT_ANSWER: {identifiers}\nЦіна - $300.",
             ),
         ):
             result = await llm.get_ai_answer(123, "Яка ціна?", "uk")
-        assert result == "Ціна — $300."
+        assert result == "Ціна - $300."
         assert "DOCUMENT_ANSWER" not in result
         assert "📄" not in result
         assert "Invalid document source identifiers" in caplog.text
@@ -434,11 +456,11 @@ class TestHybridKnowledgeBase:
                 llm,
                 "_call_model",
                 new_callable=AsyncMock,
-                return_value=f"DOCUMENT_ANSWER: {identifiers}\nЦіна — $300.",
+                return_value=f"DOCUMENT_ANSWER: {identifiers}\nЦіна - $300.",
             ),
         ):
             result = await llm.get_ai_answer(123, "Яка ціна?", "uk")
-        assert result == "Ціна — $300.\n\n📄 Джерело: price.pdf (стор. 2)"
+        assert result == "Ціна - $300.\n\n📄 Джерело: price.pdf (стор. 2)"
         assert "DOCUMENT_ANSWER" not in result
         assert "Invalid document source identifiers" in caplog.text
 
@@ -451,11 +473,11 @@ class TestHybridKnowledgeBase:
                 llm,
                 "_call_model",
                 new_callable=AsyncMock,
-                return_value="BASE_ANSWER: knowledge_base.txt\nБазовий тариф — $100.",
+                return_value="BASE_ANSWER: knowledge_base.txt\nБазовий тариф - $100.",
             ),
         ):
             result = await llm.get_ai_answer(123, "Який базовий тариф?", "uk")
-        assert result == "Базовий тариф — $100."
+        assert result == "Базовий тариф - $100."
         assert "BASE_ANSWER" not in result
         assert "📄" not in result
 
@@ -481,27 +503,27 @@ class TestHybridKnowledgeBase:
     @pytest.mark.parametrize("suffix", ["", ": knowledge_base.txt", ": none"])
     async def test_base_answer_at_end_is_stripped_and_omits_sources(self, suffix):
         chunks = [{"content": "Ціна: $300", "filename": "price.pdf", "page_number": 2}]
-        model_reply = f"Базовий тариф — $100.\nBASE_ANSWER{suffix}"
+        model_reply = f"Базовий тариф - $100.\nBASE_ANSWER{suffix}"
         with (
             patch("services.rag.search_knowledge_base", new_callable=AsyncMock, return_value=chunks),
             patch.object(llm, "_call_model", new_callable=AsyncMock, return_value=model_reply),
         ):
             result = await llm.get_ai_answer(123, "Який базовий тариф?", "uk")
-        assert result == "Базовий тариф — $100."
+        assert result == "Базовий тариф - $100."
         assert "BASE_ANSWER" not in result
         assert "📄" not in result
 
     @pytest.mark.asyncio
     async def test_sources_marker_is_stripped_from_response(self):
         chunks = [{"content": "Ціна: $300", "filename": "price.pdf", "page_number": 2}]
-        model_reply = "DOCUMENT_ANSWER: 1\nЦіна бота — $300.\nSOURCES: price.pdf (стор. 2)"
+        model_reply = "DOCUMENT_ANSWER: 1\nЦіна бота - $300.\nSOURCES: price.pdf (стор. 2)"
         with (
             patch("services.rag.search_knowledge_base", new_callable=AsyncMock, return_value=chunks),
             patch.object(llm, "_call_model", new_callable=AsyncMock, return_value=model_reply),
         ):
             result = await llm.get_ai_answer(123, "Яка ціна?", "uk")
         assert "SOURCES:" not in result
-        assert result == "Ціна бота — $300.\n\n📄 Джерело: price.pdf (стор. 2)"
+        assert result == "Ціна бота - $300.\n\n📄 Джерело: price.pdf (стор. 2)"
 
     def test_format_sources_english(self):
         chunks = [
@@ -602,7 +624,7 @@ class TestContextualSearchAndTokenLimits:
             patch.object(llm.genai_types, "ThinkingConfig", wraps=llm.genai_types.ThinkingConfig) as mock_thinking,
             patch.object(llm.genai_types, "GenerateContentConfig", wraps=llm.genai_types.GenerateContentConfig) as mock_cfg,
         ):
-            result = await llm._call_model("gemini-2.5-flash-lite", [], "system prompt")
+            result = await llm._call_model("gemini-2.5-flash", [], "system prompt")
 
         assert result == "Answer"
         mock_thinking.assert_called_once_with(thinking_budget=0)
@@ -620,7 +642,7 @@ class TestContextualSearchAndTokenLimits:
             patch.object(llm.client.aio.models, "generate_content", mock_generate),
             patch.object(llm.genai_types, "GenerateContentConfig", wraps=llm.genai_types.GenerateContentConfig) as mock_cfg,
         ):
-            result = await llm._call_model("gemini-2.5-flash-lite", [], "system prompt")
+            result = await llm._call_model("gemini-2.5-flash", [], "system prompt")
 
         assert result == "Answer"
         mock_cfg.assert_called_once()
@@ -636,7 +658,7 @@ class TestContextualSearchAndTokenLimits:
             patch.object(llm.client.aio.models, "generate_content", mock_generate),
             patch.object(llm.genai_types, "GenerateContentConfig", wraps=llm.genai_types.GenerateContentConfig) as mock_cfg,
         ):
-            result = await llm._call_model("gemini-2.5-flash-lite", [], "system prompt")
+            result = await llm._call_model("gemini-2.5-flash", [], "system prompt")
 
         assert result == "Answer"
         mock_cfg.assert_called_once()
@@ -681,4 +703,29 @@ class TestContextualSearchAndTokenLimits:
             result = await llm.get_ai_answer(88, "Hello", "en")
 
         assert result == "Second model reply"
-        assert mock_generate.await_args_list[-1].kwargs["model"] == "gemini-2.5-flash"
+        assert mock_generate.await_args_list[-1].kwargs["model"] == "gemini-2.5-flash-lite"
+
+    def test_clean_service_markers_preserves_normal_english_word_sources(self):
+        text = "You can connect multiple data sources to the bot, including CRM and sheets."
+        assert llm._clean_service_markers(text) == text
+
+    def test_sessions_evict_lru_not_fifo(self, monkeypatch):
+        monkeypatch.setattr(llm, "MAX_SESSIONS", 2)
+        llm._sessions.clear()
+        llm._get_history(1)
+        llm._get_history(2)
+        llm._get_history(1)  # touch user 1 -> user 2 becomes LRU
+        llm._get_history(3)
+        assert list(llm._sessions.keys()) == [1, 3]
+        llm._sessions.clear()
+
+    @pytest.mark.asyncio
+    async def test_empty_safety_response_does_not_retry_other_models(self):
+        with (
+            patch.object(llm, "has_documents", new_callable=AsyncMock, return_value=False),
+            patch.object(llm, "_call_model", new_callable=AsyncMock, return_value=None) as mock_call,
+        ):
+            result = await llm.get_ai_answer(77, "Hello", "en")
+
+        assert result == t("llm_empty", "en")
+        mock_call.assert_awaited_once()
