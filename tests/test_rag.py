@@ -424,7 +424,7 @@ class TestEmbeddingConfiguration:
         monkeypatch.delenv("MAX_OUTPUT_TOKENS", raising=False)
         module = self.load_config(monkeypatch)
         assert module.MAX_HISTORY_CHARS == 6000
-        assert module.MAX_OUTPUT_TOKENS == 1024
+        assert module.MAX_OUTPUT_TOKENS == 2048
 
     def test_configured_history_and_output_token_limits(self, monkeypatch):
         monkeypatch.setenv("MAX_HISTORY_CHARS", "3500")

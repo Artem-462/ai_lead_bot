@@ -210,6 +210,7 @@ def _build_system_instruction(knowledge_data: str, lang: str = "uk") -> str:
             "accurately translate all facts and formulate your response STRICTLY in natural English.\n"
             "• ENGLISH LEVEL (A2-B1): Use clear and natural A2-B1 vocabulary and grammar. "
             "Avoid complex terminology, passive constructions, and cumbersome sentences so that international clients easily understand.\n"
+            "• DASHES: Never use em-dashes or en-dashes. Always use a plain short hyphen ('-').\n"
             f'• Exact button name: always use "{button_name}" and never truncate or alter quotes.'
         )
     else:
@@ -241,7 +242,7 @@ def _build_system_instruction(knowledge_data: str, lang: str = "uk") -> str:
 5. На неформальний тон, сленг, жарти або провокації реагуй спокійно, дружелюбно й коротко, без офіціозу, моралізаторства та шаблонних вибачень.
 
 СУВОРЕ ПРАВИЛО ФОРМАТУВАННЯ:
-Не використовуй Markdown-теги заголовків ('###', '##') та виділення жирним через подвійні зірочки ('**'). Оформлюй пункти списків через зрозумілі емодзі (📌, 🔹, 1., 2.) та чисті абзаци з відступами. Текст має виглядати як акуратне повідомлення живої людини в Telegram.
+Не використовуй Markdown-теги заголовків ('###', '##') та виділення жирним через подвійні зірочки ('**'). Оформлюй пункти списків через зрозумілі емодзі (📌, 🔹, 1., 2.) та чисті абзаци з відступами. Текст має виглядати як акуратне повідомлення живої людини в Telegram. Ніколи не використовуй довге або середнє тире - для тире та діапазонів завжди пиши лише звичайний короткий дефіс ('-').
 
 МОВА ТА СТИЛЬ ВІДПОВІДІ:
 {lang_style}
@@ -273,6 +274,24 @@ def _clean_markdown(text: str) -> str:
     return cleaned.replace("**", "")
 
 
+_EM_DASH_RE = re.compile(r"\s*[\u2014\u2015]\s*")
+_OTHER_DASH_RE = re.compile(r"[\u2012\u2013\u2212]")
+
+
+def _normalize_dashes(text: str) -> str:
+    def _replace_em_dash(match: re.Match[str]) -> str:
+        raw = match.group(0)
+        if "\n" in raw:
+            return re.sub(r"[\u2014\u2015]", "-", raw)
+        start, end = match.span()
+        left_space = start > 0 and not text[start - 1].isspace()
+        right_space = end < len(text) and not text[end].isspace()
+        return (" " if left_space else "") + "-" + (" " if right_space else "")
+
+    normalized = _EM_DASH_RE.sub(_replace_em_dash, text)
+    return _OTHER_DASH_RE.sub("-", normalized)
+
+
 def _is_model_not_found_error(e: Exception) -> bool:
     if isinstance(e, errors.APIError) and getattr(e, "code", None) == 404:
         return True
@@ -294,6 +313,9 @@ def _is_thinking_config_unsupported_error(e: Exception) -> bool:
         "thinkingconfig",
         "thinking_budget",
         "thinkingbudget",
+        "thinking_level",
+        "thinkinglevel",
+        "thinking level",
         "thinking mode",
         "thinking is not supported",
     )
@@ -301,7 +323,7 @@ def _is_thinking_config_unsupported_error(e: Exception) -> bool:
         return True
     return "thinking" in err_str and any(
         hint in err_str
-        for hint in ("not support", "unsupported", "invalid", "unknown", "disable", "budget")
+        for hint in ("not support", "unsupported", "invalid", "unknown", "disable", "budget", "level")
     )
 
 
@@ -311,8 +333,9 @@ async def _call_model(
     system_instruction: str,
     timeout: float = 20.0,
 ) -> str | None:
-    max_output_tokens = getattr(config, "MAX_OUTPUT_TOKENS", 1024)
-    thinking_budget = getattr(config, "GEMINI_THINKING_BUDGET", 0)
+    max_output_tokens = getattr(config, "MAX_OUTPUT_TOKENS", 2048)
+    thinking_level = getattr(config, "GEMINI_THINKING_LEVEL", None)
+    thinking_budget = getattr(config, "GEMINI_THINKING_BUDGET", -1)
     thinking_config_cls = getattr(genai_types, "ThinkingConfig", None)
 
     config_kwargs: dict[str, Any] = {
@@ -320,14 +343,20 @@ async def _call_model(
         "max_output_tokens": max_output_tokens,
         "automatic_function_calling": genai_types.AutomaticFunctionCallingConfig(disable=True),
     }
-    use_thinking_config = (
-        isinstance(thinking_budget, int)
-        and not isinstance(thinking_budget, bool)
-        and thinking_budget >= 0
-        and thinking_config_cls is not None
-    )
-    if use_thinking_config:
-        config_kwargs["thinking_config"] = thinking_config_cls(thinking_budget=thinking_budget)
+    use_thinking_config = False
+    if thinking_config_cls is not None:
+        if isinstance(thinking_level, str) and thinking_level.strip():
+            config_kwargs["thinking_config"] = thinking_config_cls(
+                thinking_level=thinking_level.strip().upper()
+            )
+            use_thinking_config = True
+        elif (
+            isinstance(thinking_budget, int)
+            and not isinstance(thinking_budget, bool)
+            and thinking_budget >= 0
+        ):
+            config_kwargs["thinking_config"] = thinking_config_cls(thinking_budget=thinking_budget)
+            use_thinking_config = True
 
     async def _generate(kwargs: dict[str, Any]) -> str | None:
         response = await asyncio.wait_for(
@@ -491,7 +520,7 @@ async def get_ai_answer(user_id: int, user_text: str, lang: str = "uk") -> str:
     models_chain = getattr(
         config,
         "GEMINI_MODELS",
-        ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"),
+        ("gemini-4-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
     )
 
     reply_text: str | None = None
@@ -535,6 +564,7 @@ async def get_ai_answer(user_id: int, user_text: str, lang: str = "uk") -> str:
         return t("rag_no_answer", lang)
 
     reply_text = _clean_markdown(reply_text)
+    reply_text = _normalize_dashes(reply_text)
     reply_text, source_chunks = _parse_answer_sources(reply_text, chunks)
     reply_text = _clean_service_markers(reply_text)
     if reply_text == "NO_RAG_ANSWER":

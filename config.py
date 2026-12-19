@@ -27,14 +27,14 @@ if not EMBEDDING_MODEL or EMBEDDING_DIM <= 0:
     raise ValueError("EMBEDDING_MODEL must be non-empty and EMBEDDING_DIM must be positive")
 
 MAX_HISTORY_CHARS: int = _int_env("MAX_HISTORY_CHARS", 6000)
-MAX_OUTPUT_TOKENS: int = _int_env("MAX_OUTPUT_TOKENS", 1024)
+MAX_OUTPUT_TOKENS: int = _int_env("MAX_OUTPUT_TOKENS", 2048)
 if MAX_HISTORY_CHARS <= 0 or MAX_OUTPUT_TOKENS <= 0:
     raise ValueError("MAX_HISTORY_CHARS and MAX_OUTPUT_TOKENS must be positive")
 
 DEFAULT_GEMINI_MODELS = (
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-flash-latest",
+    "gemini-4-helium",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
 )
 
 raw_models = os.getenv("GEMINI_MODELS")
@@ -49,9 +49,29 @@ else:
 
 GEMINI_MODEL = GEMINI_MODELS[0]
 
-GEMINI_THINKING_BUDGET: int = _int_env("GEMINI_THINKING_BUDGET", 0)
+VALID_GEMINI_THINKING_LEVELS = ("minimal", "low", "medium", "high")
+
+raw_thinking_level = os.getenv("GEMINI_THINKING_LEVEL")
+raw_thinking_budget = os.getenv("GEMINI_THINKING_BUDGET")
+
+GEMINI_THINKING_BUDGET: int = _int_env("GEMINI_THINKING_BUDGET", -1)
 if GEMINI_THINKING_BUDGET < -1:
     raise ValueError("GEMINI_THINKING_BUDGET must be >= -1")
+
+if raw_thinking_level is not None and raw_thinking_level.strip():
+    normalized_level = raw_thinking_level.strip().lower()
+    if normalized_level == "default":
+        GEMINI_THINKING_LEVEL: str | None = None
+    elif normalized_level in VALID_GEMINI_THINKING_LEVELS:
+        GEMINI_THINKING_LEVEL = normalized_level
+    else:
+        raise ValueError(
+            "GEMINI_THINKING_LEVEL must be one of: minimal, low, medium, high, default"
+        )
+elif raw_thinking_budget is not None and raw_thinking_budget.strip():
+    GEMINI_THINKING_LEVEL = None
+else:
+    GEMINI_THINKING_LEVEL = "low"
 
 OUTBOX_RETRY_INTERVAL_SEC: int = _int_env("OUTBOX_RETRY_INTERVAL_SEC", 300)
 OUTBOX_MAX_ATTEMPTS: int = _int_env("OUTBOX_MAX_ATTEMPTS", 5)

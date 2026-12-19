@@ -87,6 +87,25 @@ class TestMarkdownCleanup:
         assert "СУВОРЕ ПРАВИЛО ФОРМАТУВАННЯ" in prompt
         assert "Не використовуй Markdown-теги заголовків ('###', '##')" in prompt
         assert "виділення жирним через подвійні зірочки ('**')" in prompt
+        assert "короткий дефіс ('-')" in prompt
+        assert "\u2014" not in prompt
+        assert "\u2013" not in prompt
+
+    def test_system_prompt_english_contains_dash_rule(self):
+        prompt = llm._build_system_instruction("base", "en")
+        assert "Never use em-dashes or en-dashes" in prompt
+        assert "plain short hyphen ('-')" in prompt
+
+    @pytest.mark.parametrize("raw,expected", [
+        ("Бот \u2014 це помічник", "Бот - це помічник"),
+        ("bots\u2014unlike websites\u2014work 24/7", "bots - unlike websites - work 24/7"),
+        ("Термін: 1\u20133 дні", "Термін: 1-3 дні"),
+        ("Ціна \u2015 від 50$", "Ціна - від 50$"),
+        ("Різниця \u221210%", "Різниця -10%"),
+        ("Пункт 1\n\u2014 Пункт 2", "Пункт 1\n- Пункт 2"),
+    ])
+    def test_normalize_dashes(self, raw, expected):
+        assert llm._normalize_dashes(raw) == expected
 
     def test_system_prompt_contains_conciseness_and_a2_b1_rules(self):
         uk_prompt = llm._build_system_instruction("база", "uk")
@@ -136,7 +155,7 @@ class TestGetAiAnswer:
             ans = await llm.get_ai_answer(123, "Tell me about bots", "en")
             assert ans == "Hello, I can help you build a bot."
             mock_call.assert_awaited_once()
-            assert mock_call.call_args[0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args[0][0] == "gemini-4-helium"
 
     @pytest.mark.asyncio
     async def test_retry_success_on_second_attempt(self):
@@ -148,8 +167,8 @@ class TestGetAiAnswer:
             assert ans == "Response after retry"
             assert mock_call.await_count == 2
             mock_sleep.assert_awaited_once_with(1.5)
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash"
+            assert mock_call.call_args_list[0][0][0] == "gemini-4-helium"
+            assert mock_call.call_args_list[1][0][0] == "gemini-4-helium"
 
     @pytest.mark.asyncio
     async def test_fallback_to_second_model(self):
@@ -161,9 +180,9 @@ class TestGetAiAnswer:
             assert ans == "Success from 2nd model"
             assert mock_call.await_count == 3
             mock_sleep.assert_awaited_once_with(1.5)
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash"
-            assert mock_call.call_args_list[2][0][0] == "gemini-2.5-flash-lite"
+            assert mock_call.call_args_list[0][0][0] == "gemini-4-helium"
+            assert mock_call.call_args_list[1][0][0] == "gemini-4-helium"
+            assert mock_call.call_args_list[2][0][0] == "gemini-3.8-flash"
 
     @pytest.mark.asyncio
     async def test_fallback_to_third_model(self):
@@ -175,7 +194,7 @@ class TestGetAiAnswer:
             assert ans == "Success from 3rd model"
             assert mock_call.await_count == 5
             assert mock_sleep.await_count == 2
-            assert mock_call.call_args_list[4][0][0] == "gemini-flash-latest"
+            assert mock_call.call_args_list[4][0][0] == "gemini-3.5-flash-lite"
 
     @pytest.mark.asyncio
     async def test_all_models_fail_returns_timeout_message(self):
@@ -195,6 +214,20 @@ class TestGetAiAnswer:
             assert "###" not in ans
             assert "**" not in ans
             assert "Привіт!\nЦе гарний бот." in ans
+
+    @pytest.mark.asyncio
+    async def test_long_dashes_normalized_in_response_and_history(self):
+        with patch.object(llm, "_call_model", new_callable=AsyncMock) as mock_call:
+            mock_call.return_value = "Бот \u2014 це зручно, термін 1\u20133 дні."
+            ans = await llm.get_ai_answer(123, "Розкажи про бота", "uk")
+            assert ans == "Бот - це зручно, термін 1-3 дні."
+            assert "\u2014" not in ans
+            assert "\u2013" not in ans
+            history = llm._get_history(123)
+            stored_reply = llm._extract_content_text(history[-1])
+            assert stored_reply == ans
+            assert "\u2014" not in stored_reply
+            assert "\u2013" not in stored_reply
 
     @pytest.mark.asyncio
     async def test_non_retryable_error_fails_immediately(self):
@@ -224,21 +257,21 @@ class TestGetAiAnswer:
             assert ans == "Success from 2nd model"
             assert mock_call.await_count == 2
             mock_sleep.assert_not_awaited()
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash-lite"
+            assert mock_call.call_args_list[0][0][0] == "gemini-4-helium"
+            assert mock_call.call_args_list[1][0][0] == "gemini-3.8-flash"
 
     @pytest.mark.asyncio
     async def test_model_not_found_404_fast_fallback(self):
-        err_404 = APIError(message="404 NOT_FOUND: models/gemini-2.5-flash", code=404)
+        err_404 = APIError(message="404 NOT_FOUND: models/gemini-4-helium", code=404)
         with patch.object(llm, "_call_model", new_callable=AsyncMock) as mock_call, \
              patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-            mock_call.side_effect = [err_404, "Success from 2.5-flash-lite"]
+            mock_call.side_effect = [err_404, "Success from 3.8-flash"]
             ans = await llm.get_ai_answer(123, "Need bot", "uk")
-            assert ans == "Success from 2.5-flash-lite"
+            assert ans == "Success from 3.8-flash"
             assert mock_call.await_count == 2
             mock_sleep.assert_not_awaited()
-            assert mock_call.call_args_list[0][0][0] == "gemini-2.5-flash"
-            assert mock_call.call_args_list[1][0][0] == "gemini-2.5-flash-lite"
+            assert mock_call.call_args_list[0][0][0] == "gemini-4-helium"
+            assert mock_call.call_args_list[1][0][0] == "gemini-3.8-flash"
 
     @pytest.mark.asyncio
     async def test_session_capacity_capped_at_500(self):
@@ -614,8 +647,29 @@ class TestContextualSearchAndTokenLimits:
         assert not any(text.startswith("Old question") for text in sent_texts)
 
     @pytest.mark.asyncio
-    async def test_call_model_passes_max_output_tokens_and_thinking_budget_zero(self, monkeypatch):
+    async def test_call_model_passes_max_output_tokens_and_thinking_level_low(self, monkeypatch):
         monkeypatch.setattr(llm.config, "MAX_OUTPUT_TOKENS", 777)
+        monkeypatch.setattr(llm.config, "GEMINI_THINKING_LEVEL", "low")
+        monkeypatch.setattr(llm.config, "GEMINI_THINKING_BUDGET", 0)
+        fake_response = type("Resp", (), {"text": "Answer"})()
+        mock_generate = AsyncMock(return_value=fake_response)
+        with (
+            patch.object(llm.client.aio.models, "generate_content", mock_generate),
+            patch.object(llm.genai_types, "ThinkingConfig", wraps=llm.genai_types.ThinkingConfig) as mock_thinking,
+            patch.object(llm.genai_types, "GenerateContentConfig", wraps=llm.genai_types.GenerateContentConfig) as mock_cfg,
+        ):
+            result = await llm._call_model("gemini-4-helium", [], "system prompt")
+
+        assert result == "Answer"
+        mock_thinking.assert_called_once_with(thinking_level="LOW")
+        mock_cfg.assert_called_once()
+        assert mock_cfg.call_args.kwargs["max_output_tokens"] == 777
+        assert mock_cfg.call_args.kwargs["system_instruction"] == "system prompt"
+        assert "thinking_config" in mock_cfg.call_args.kwargs
+
+    @pytest.mark.asyncio
+    async def test_call_model_falls_back_to_legacy_thinking_budget_when_level_unset(self, monkeypatch):
+        monkeypatch.setattr(llm.config, "GEMINI_THINKING_LEVEL", None)
         monkeypatch.setattr(llm.config, "GEMINI_THINKING_BUDGET", 0)
         fake_response = type("Resp", (), {"text": "Answer"})()
         mock_generate = AsyncMock(return_value=fake_response)
@@ -629,12 +683,11 @@ class TestContextualSearchAndTokenLimits:
         assert result == "Answer"
         mock_thinking.assert_called_once_with(thinking_budget=0)
         mock_cfg.assert_called_once()
-        assert mock_cfg.call_args.kwargs["max_output_tokens"] == 777
-        assert mock_cfg.call_args.kwargs["system_instruction"] == "system prompt"
         assert "thinking_config" in mock_cfg.call_args.kwargs
 
     @pytest.mark.asyncio
-    async def test_call_model_omits_thinking_config_when_budget_negative(self, monkeypatch):
+    async def test_call_model_omits_thinking_config_when_level_unset_and_budget_negative(self, monkeypatch):
+        monkeypatch.setattr(llm.config, "GEMINI_THINKING_LEVEL", None)
         monkeypatch.setattr(llm.config, "GEMINI_THINKING_BUDGET", -1)
         fake_response = type("Resp", (), {"text": "Answer"})()
         mock_generate = AsyncMock(return_value=fake_response)
@@ -642,7 +695,7 @@ class TestContextualSearchAndTokenLimits:
             patch.object(llm.client.aio.models, "generate_content", mock_generate),
             patch.object(llm.genai_types, "GenerateContentConfig", wraps=llm.genai_types.GenerateContentConfig) as mock_cfg,
         ):
-            result = await llm._call_model("gemini-2.5-flash", [], "system prompt")
+            result = await llm._call_model("gemini-4-helium", [], "system prompt")
 
         assert result == "Answer"
         mock_cfg.assert_called_once()
@@ -650,6 +703,7 @@ class TestContextualSearchAndTokenLimits:
 
     @pytest.mark.asyncio
     async def test_call_model_omits_thinking_config_when_sdk_lacks_class(self, monkeypatch):
+        monkeypatch.setattr(llm.config, "GEMINI_THINKING_LEVEL", "low")
         monkeypatch.setattr(llm.config, "GEMINI_THINKING_BUDGET", 0)
         monkeypatch.setattr(llm.genai_types, "ThinkingConfig", None)
         fake_response = type("Resp", (), {"text": "Answer"})()
@@ -658,26 +712,27 @@ class TestContextualSearchAndTokenLimits:
             patch.object(llm.client.aio.models, "generate_content", mock_generate),
             patch.object(llm.genai_types, "GenerateContentConfig", wraps=llm.genai_types.GenerateContentConfig) as mock_cfg,
         ):
-            result = await llm._call_model("gemini-2.5-flash", [], "system prompt")
+            result = await llm._call_model("gemini-4-helium", [], "system prompt")
 
         assert result == "Answer"
         mock_cfg.assert_called_once()
         assert "thinking_config" not in mock_cfg.call_args.kwargs
 
     @pytest.mark.asyncio
-    async def test_call_model_retries_without_thinking_config_when_unsupported(self, monkeypatch):
-        monkeypatch.setattr(llm.config, "GEMINI_THINKING_BUDGET", 0)
-        unsupported_err = APIError(
-            message="400 INVALID_ARGUMENT: thinking_config is not supported by this model",
-            code=400,
-        )
+    @pytest.mark.parametrize("err_msg", [
+        "400 INVALID_ARGUMENT: thinking_config is not supported by this model",
+        "400 INVALID_ARGUMENT: thinking_level is not supported",
+    ])
+    async def test_call_model_retries_without_thinking_config_when_unsupported(self, monkeypatch, err_msg):
+        monkeypatch.setattr(llm.config, "GEMINI_THINKING_LEVEL", "low")
+        unsupported_err = APIError(message=err_msg, code=400)
         fake_response = type("Resp", (), {"text": "Fallback without thinking"})()
         mock_generate = AsyncMock(side_effect=[unsupported_err, fake_response])
         with (
             patch.object(llm.client.aio.models, "generate_content", mock_generate),
             patch.object(llm.genai_types, "GenerateContentConfig", wraps=llm.genai_types.GenerateContentConfig) as mock_cfg,
         ):
-            result = await llm._call_model("gemini-flash-latest", [], "system prompt")
+            result = await llm._call_model("gemini-3.5-flash-lite", [], "system prompt")
 
         assert result == "Fallback without thinking"
         assert mock_generate.await_count == 2
@@ -687,6 +742,7 @@ class TestContextualSearchAndTokenLimits:
 
     @pytest.mark.asyncio
     async def test_fallback_preserved_when_thinking_config_unsupported_and_next_model_succeeds(self, monkeypatch):
+        monkeypatch.setattr(llm.config, "GEMINI_THINKING_LEVEL", None)
         monkeypatch.setattr(llm.config, "GEMINI_THINKING_BUDGET", 0)
         unsupported_err = APIError(
             message="400 INVALID_ARGUMENT: thinkingBudget is not supported",
@@ -703,7 +759,7 @@ class TestContextualSearchAndTokenLimits:
             result = await llm.get_ai_answer(88, "Hello", "en")
 
         assert result == "Second model reply"
-        assert mock_generate.await_args_list[-1].kwargs["model"] == "gemini-2.5-flash-lite"
+        assert mock_generate.await_args_list[-1].kwargs["model"] == "gemini-3.8-flash"
 
     def test_clean_service_markers_preserves_normal_english_word_sources(self):
         text = "You can connect multiple data sources to the bot, including CRM and sheets."

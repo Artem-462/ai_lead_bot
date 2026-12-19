@@ -20,17 +20,19 @@ class TestConfig:
     def test_default_gemini_models_order(self):
         cfg = reload_config({})
         assert cfg.DEFAULT_GEMINI_MODELS == (
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-flash-latest",
+            "gemini-4-helium",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
         )
         assert cfg.GEMINI_MODELS == [
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-flash-latest",
+            "gemini-4-helium",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
         ]
-        assert cfg.GEMINI_MODEL == "gemini-2.5-flash"
-        assert cfg.GEMINI_THINKING_BUDGET == 0
+        assert cfg.GEMINI_MODEL == "gemini-4-helium"
+        assert cfg.GEMINI_THINKING_LEVEL == "low"
+        assert cfg.GEMINI_THINKING_BUDGET == -1
+        assert cfg.MAX_OUTPUT_TOKENS == 2048
 
     def test_custom_gemini_models_env(self):
         cfg = reload_config({"GEMINI_MODELS": "custom-1, custom-2"})
@@ -38,13 +40,42 @@ class TestConfig:
         assert cfg.GEMINI_MODEL == "custom-1"
 
     def test_single_gemini_model_env_reorders_default(self):
-        cfg = reload_config({"GEMINI_MODEL": "gemini-2.5-flash-lite"})
+        cfg = reload_config({"GEMINI_MODEL": "gemini-3.8-flash"})
         assert cfg.GEMINI_MODELS == [
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-flash",
-            "gemini-flash-latest",
+            "gemini-3.8-flash",
+            "gemini-4-helium",
+            "gemini-3.5-flash-lite",
         ]
-        assert cfg.GEMINI_MODEL == "gemini-2.5-flash-lite"
+        assert cfg.GEMINI_MODEL == "gemini-3.8-flash"
+
+    @pytest.mark.parametrize("level,expected", [
+        ("minimal", "minimal"),
+        ("low", "low"),
+        ("medium", "medium"),
+        ("high", "high"),
+        ("LOW", "low"),
+        (" default ", None),
+    ])
+    def test_valid_gemini_thinking_level(self, level, expected):
+        cfg = reload_config({"GEMINI_THINKING_LEVEL": level})
+        assert cfg.GEMINI_THINKING_LEVEL == expected
+
+    def test_invalid_gemini_thinking_level_raises(self):
+        with pytest.raises(ValueError, match="GEMINI_THINKING_LEVEL"):
+            reload_config({"GEMINI_THINKING_LEVEL": "turbo"})
+
+    def test_legacy_thinking_budget_disables_default_thinking_level(self):
+        cfg = reload_config({"GEMINI_THINKING_BUDGET": "0"})
+        assert cfg.GEMINI_THINKING_LEVEL is None
+        assert cfg.GEMINI_THINKING_BUDGET == 0
+
+    def test_thinking_level_takes_precedence_over_budget(self):
+        cfg = reload_config({
+            "GEMINI_THINKING_LEVEL": "medium",
+            "GEMINI_THINKING_BUDGET": "0",
+        })
+        assert cfg.GEMINI_THINKING_LEVEL == "medium"
+        assert cfg.GEMINI_THINKING_BUDGET == 0
 
     @pytest.mark.parametrize("budget", ["-1", "0", "256"])
     def test_valid_gemini_thinking_budget(self, budget):
