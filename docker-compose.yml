@@ -1,0 +1,32 @@
+services:
+  bot:
+    build: .
+    container_name: ai_lead_bot
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    env_file:
+      - .env
+
+    volumes:
+      - bot_data:/app/data
+      - ./credentials.json:/app/credentials.json:ro
+      - ./knowledge_base.txt:/app/knowledge_base.txt:ro
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  bot_data:
+    driver: local

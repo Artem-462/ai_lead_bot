@@ -1,0 +1,90 @@
+# Secrets and examples are supplied outside the image
+.env
+.env.*
+**/.env
+**/.env.*
+credentials.json
+**/credentials.json
+credentials.json.example
+*.key
+**/*.key
+*.pem
+**/*.pem
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
+
+# Runtime data - managed by Docker volume
+data/
+*.db
+**/*.db
+*.db-*
+**/*.db-*
+*.sqlite
+**/*.sqlite
+*.sqlite-*
+**/*.sqlite-*
+*.sqlite3
+**/*.sqlite3
+*.sqlite3-*
+**/*.sqlite3-*
+*.log
+**/*.log
+
+# Virtual environments
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+**/__pycache__/
+*.py[cod]
+**/*.py[cod]
+
+# Git
+.git
+.gitignore
+.github/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+**/.DS_Store
+Thumbs.db
+**/Thumbs.db
+Desktop.ini
+**/Desktop.ini
+*.tmp
+**/*.tmp
+*.bak
+**/*.bak
+*.swp
+**/*.swp
+
+# Tests & linter caches
+tests/
+tests_integration/
+pytest.ini
+requirements-dev.txt
+.pytest_cache/
+**/.pytest_cache/
+.ruff_cache/
+**/.ruff_cache/
+.mypy_cache/
+**/.mypy_cache/
+.tox/
+.nox/
+.coverage*
+coverage.xml
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Docs & desktop launcher (not needed at runtime)
+README.md
+docs/
+bot_launcher.py
+start_bot.bat
